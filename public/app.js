@@ -89,7 +89,7 @@ function renderHome() {
     const n = dueCount(d), cls = n >= 10 ? 'red' : n ? 'amber' : 'green';
     return `<li data-id="${d.id}"><div><b>${esc(d.name)}</b><small>${d.cards.length} cards</small></div>` +
       `<span class="badge ${cls}">${n ? n + ' due' : '✓ all done'}</span></li>`;
-  }).join('') || '<p class="mut">No decks yet. Tap + to create one, or import a CSV.</p>';
+  }).join('') || '<p class="mut">No decks yet. Import a CSV to get started.</p>';
   show('home');
 }
 
@@ -103,15 +103,8 @@ function renderDeck() {
   $('#start').disabled = !n;
   $('#start').textContent = n ? 'Start' : 'Nothing due right now';
   $('#cards').innerHTML = d.cards.map(c =>
-    `<li><span>${esc(c.q)}</span><button class="link" data-del="${c.id}">Delete</button></li>`).join('');
+    `<li><span>${esc(c.q)}</span></li>`).join('');
   show('deck');
-}
-
-function addCard(q, a, k) {
-  if (!q || !a) { toast('Add both a question and an answer.'); return false; }
-  state.deck.cards.push(newCard(q.trim(), a.trim(), (k || '').split(';').map(x => x.trim()).filter(Boolean)));
-  save(); renderDeck();
-  return true;
 }
 
 /* ---------- speech ---------- */
@@ -144,16 +137,32 @@ function startRec(lang, ms) {
   });
 }
 
-function listen(lang, ms) {
-  if (!VOICE_OK) return Promise.resolve({ text: '', conf: 0, unsupported: true });
-  if (!IS_IOS) return startRec(lang, ms);
-  // iOS Safari only lets recognition start from a tap, so wait for one.
+async function listen(lang, ms) {
+  if (!VOICE_OK) return { text: '', conf: 0, unsupported: true };
+  if (!state.needTap) {
+    const r = await startRec(lang, ms);
+    // Same as desktop: start automatically. Only if iOS refuses to start without a tap
+    // do we fall back to the "Tap to speak" button, and then only for the rest of the session.
+    const refused = IS_IOS && !r.text && ['not-allowed', 'service-not-allowed', 'start'].includes(r.error);
+    if (!refused) return r;
+    state.needTap = true;
+  }
   return new Promise(res => {
     const b = $('#tapSpeak');
     b.hidden = false;
     state.tap = res;
     b.onclick = () => { b.hidden = true; state.tap = null; res(startRec(lang, ms)); };
   });
+}
+// On iOS, ask for mic permission inside the Start tap so the prompt appears once, up front.
+function primeMic() {
+  if (!IS_IOS || !VOICE_OK) return;
+  try {
+    const r = new SR();
+    r.lang = 'en-IN'; r.onerror = r.onend = () => {};
+    r.start();
+    setTimeout(() => { try { r.abort(); } catch (e) {} }, 500);
+  } catch (e) {}
 }
 function cancelTap() {
   $('#tapSpeak').hidden = true;
@@ -199,7 +208,7 @@ const interrupted = s => s.stop || s.paused;
 
 async function gate(s) {
   while (s.paused && !s.stop) {
-    const h = IS_IOS ? { text: '' } : await listen('en-IN', 6000);   // voice "resume" / "finish" while paused
+    const h = state.needTap ? { text: '' } : await listen('en-IN', 6000);   // voice "resume" / "finish" while paused
     const c = command(h.text);
     if (c === 'resume') resume(); else if (c === 'finish') finish();
     await sleep(300);
@@ -256,6 +265,7 @@ async function runSession() {
   if (!queue.length) return;
   const s = state.session = { deck, queue, total: queue.length, done: 0, good: 0, paused: false, stop: false };
   $('#pause').textContent = 'Pause'; $('#sBar').style.width = '0';
+  state.needTap = false;
   show('session');
 
   while (s.queue.length && !s.stop) {
@@ -270,10 +280,10 @@ async function runSession() {
 
     const score = r.text ? await getScore(card, r.text) : 0;
     let rating = Score.rate(score);
-    feedback(`${score}% · ${rating.toUpperCase()}  ${IS_IOS ? '' : '  (say easy, good, hard or again to change)'}`);
+    feedback(`${score}% · ${rating.toUpperCase()}  ${state.needTap ? '' : '  (say easy, good, hard or again to change)'}`);
     await say(`You got ${score} percent.`, 'en-IN');
     if (score < 70) await say('The answer is: ' + card.a, lang);
-    if (!s.stop && !s.paused && !IS_IOS) {
+    if (!s.stop && !s.paused && !state.needTap) {
       const o = await listen('en-IN', 3000);
       const ov = ['easy', 'good', 'hard', 'again'].find(w => (o.text || '').toLowerCase().includes(w));
       if (ov) rating = ov;
@@ -306,36 +316,6 @@ function finish() {
   $('#summary').showModal();
 }
 
-/* ---------- add cards by voice ---------- */
-async function voiceField(label, lang) {
-  for (let i = 0; i < 3; i++) {
-    await say(label, lang);
-    toast('Listening…');
-    const h = await listen(lang, 12000);
-    if (!h.text) continue;
-    await say(`I heard: ${h.text}. Is that right?`, lang);
-    const yn = await listen('en-IN', 5000);
-    if (!isNo(yn.text)) return h.text;
-  }
-  return '';
-}
-async function addByVoice() {
-  if (!VOICE_OK) return toast(voiceProblem());
-  const lang = langCode(state.deck);
-  const q = await voiceField('Say the question.', lang); if (!q) return toast('No question heard.');
-  $('#fq').value = q;
-  const a = await voiceField('Now say the answer.', lang); if (!a) return toast('No answer heard.');
-  $('#fa').value = a;
-  if (addCard(q, a, '')) { await say('Card saved.', lang); toast(''); }
-}
-async function dictate(btn) {
-  if (!VOICE_OK) return toast(voiceProblem());
-  toast('Listening…');
-  const h = await listen(langCode(state.deck), 10000);
-  if (h.text) $('#' + btn.dataset.for).value = h.text;
-  toast(h.text ? '' : 'Nothing heard. Try again.');
-}
-
 /* ---------- wiring ---------- */
 $('#decks').addEventListener('click', e => {
   const li = e.target.closest('li[data-id]'); if (!li) return;
@@ -344,25 +324,12 @@ $('#decks').addEventListener('click', e => {
 $('#back').onclick = renderHome;
 $('#start').onclick = () => {
   try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) {}   // unlock speech on iOS
+  primeMic();
   runSession();
 };
 $('#pause').onclick = () => (state.session.paused ? resume() : pause());
 $('#finish').onclick = finish;
 $('#sumOk').onclick = () => { $('#summary').close(); renderDeck(); };
-$('#newDeck').onclick = () => {
-  const name = (prompt('Deck name') || '').trim(); if (!name) return;
-  state.decks.push({ id: uid(), name, lang: 'en', cards: [] }); save();
-  state.deck = state.decks[state.decks.length - 1]; renderDeck();
-};
-$('#addCard').onclick = () => {
-  if (addCard($('#fq').value, $('#fa').value, $('#fk').value)) ['#fq', '#fa', '#fk'].forEach(i => { $(i).value = ''; });
-};
-$('#addVoice').onclick = addByVoice;
-document.querySelectorAll('.mic').forEach(b => { b.onclick = () => dictate(b); });
-$('#cards').addEventListener('click', e => {
-  const id = e.target.dataset.del; if (!id) return;
-  state.deck.cards = state.deck.cards.filter(c => c.id !== id); save(); renderDeck();
-});
 $('#dLang').onchange = e => { state.deck.lang = e.target.value; save(); };
 $('#export').onclick = () => exportDeck(state.deck);
 $('#import').onclick = () => $('#file').click();
