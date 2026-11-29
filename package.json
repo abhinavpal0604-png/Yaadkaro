@@ -1,0 +1,8 @@
+{
+  "name": "yaadkaro",
+  "version": "0.1.0",
+  "description": "Voice-first active recall study app for Indian students",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

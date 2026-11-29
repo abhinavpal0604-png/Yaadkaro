@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yaadkaro – speak to remember</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Yaadkaro</h1>
+    <div class="row">
+      <button id="theme" class="ghost" aria-label="Toggle light or dark">Theme</button>
+      <button id="import" class="ghost">Import</button>
+      <input type="file" id="file" accept=".csv,text/csv" hidden>
+    </div>
+  </header>
+
+  <main>
+    <section id="home" class="view">
+      <ul id="decks" class="list"></ul>
+      <button id="newDeck" class="fab" aria-label="New deck">+</button>
+    </section>
+
+    <section id="deck" class="view" hidden>
+      <button id="back" class="link">Back to decks</button>
+      <h2 id="dName"></h2>
+      <p class="mut" id="dStats"></p>
+      <div class="meter"><i id="dMeter"></i></div>
+      <button id="start" class="primary">Start</button>
+      <div class="row between">
+        <label class="mut">Language
+          <select id="dLang"><option value="en">English / Hinglish</option><option value="hi">Hindi</option></select>
+        </label>
+        <button id="export" class="link">Export CSV</button>
+      </div>
+      <h3>Add a card</h3>
+      <div class="field"><input id="fq" placeholder="Question"><button class="mic" data-for="fq" aria-label="Speak question">Speak</button></div>
+      <div class="field"><input id="fa" placeholder="Answer"><button class="mic" data-for="fa" aria-label="Speak answer">Speak</button></div>
+      <input id="fk" placeholder="Keywords, separated by semicolons (optional)">
+      <div class="row">
+        <button id="addCard" class="secondary">Save card</button>
+        <button id="addVoice" class="secondary">Add by voice</button>
+      </div>
+      <ul id="cards" class="list small"></ul>
+    </section>
+
+    <section id="session" class="view" hidden>
+      <div class="meter"><i id="sBar"></i></div>
+      <p class="mut" id="sNum"></p>
+      <h2 id="sQ" class="question"></h2>
+      <div id="micDot" class="micdot" aria-hidden="true"></div>
+      <p id="heard" class="heard"></p>
+      <p id="fb" class="fb"></p>
+      <div class="row bottom">
+        <button id="pause" class="secondary">Pause</button>
+        <button id="finish" class="primary">Finish</button>
+      </div>
+    </section>
+  </main>
+
+  <button id="tapSpeak" class="primary" hidden style="position:fixed;left:20px;right:20px;bottom:100px;width:auto;z-index:5">Tap to speak</button>
+  <p id="status" class="statusline"></p>
+
+  <dialog id="summary">
+    <h3>Session finished</h3>
+    <p id="sumText"></p>
+    <button id="sumOk" class="primary">Done</button>
+  </dialog>
+
+  <script src="score.js"></script>
+  <script src="samples.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
