@@ -28,7 +28,7 @@ const show = id => document.querySelectorAll('.view').forEach(v => { v.hidden = 
 const newCard = (q, a, k) => ({ id: uid(), q, a, k: k || [], due: 0, interval: 0, last: '' });
 const dueCount = d => d.cards.filter(c => c.due <= Date.now()).length;
 
-/* ---------- CSV import / export ---------- */
+/* ---------- sample deck loading (CSV) ---------- */
 function parseCsv(t) {
   const rows = []; let row = [], f = '', q = false;
   for (let i = 0; i < t.length; i++) {
@@ -72,24 +72,13 @@ function mergeDecks(list) {
   save();
 }
 
-const cell = v => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
-function exportDeck(d) {
-  const rows = [['deck', 'language', 'question', 'answer', 'keywords'],
-    ...d.cards.map(c => [d.name, d.lang, c.q, c.a, c.k.join(';')])];
-  const blob = new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = d.name.replace(/\W+/g, '_') + '.csv';
-  a.click();
-}
-
 /* ---------- screens ---------- */
 function renderHome() {
   $('#decks').innerHTML = state.decks.map(d => {
     const n = dueCount(d), cls = n >= 10 ? 'red' : n ? 'amber' : 'green';
     return `<li data-id="${d.id}"><div><b>${esc(d.name)}</b><small>${d.cards.length} cards</small></div>` +
       `<span class="badge ${cls}">${n ? n + ' due' : '✓ all done'}</span></li>`;
-  }).join('') || '<p class="mut">No decks yet. Import a CSV to get started.</p>';
+  }).join('') || '<p class="mut">No decks available.</p>';
   show('home');
 }
 
@@ -218,9 +207,10 @@ async function gate(s) {
 // Ask one card. Returns { text } to score, { skip: true }, { score: 0 }, or { interrupted: true }.
 async function askCard(s, card) {
   const lang = langCode(s.deck);
-  $('#sQ').textContent = card.q; $('#heard').textContent = ''; feedback('');
-  $('#sNum').textContent = `Card ${s.done + 1} of ${s.total}`;
-  await say(`Question ${s.done + 1}. ${card.q}`, lang);
+  $('#sQ').textContent = card.q; $('#heard').textContent = ''; feedback(''); $('#ans').hidden = true;
+  const num = s.done + s.skipped + 1;
+  $('#sNum').textContent = `Card ${num} of ${s.total}`;
+  await say(`Question ${num}. ${card.q}`, lang);
   let retries = 0, silent = 0;
   while (true) {
     if (interrupted(s)) return { interrupted: true };
@@ -259,13 +249,28 @@ async function askCard(s, card) {
   }
 }
 
+function nextLabel(card, r) {
+  if (r === 'again') return 'after 2 more cards';
+  const iv = card.interval;
+  if (iv < 3600000) return `in ${Math.max(1, Math.round(iv / 60000))} min`;
+  if (iv < DAY) return `in ${Math.round(iv / 3600000)} hours`;
+  return `in ${Math.round(iv / DAY * 10) / 10} days`;
+}
+
+// Show the correct answer on screen and read it aloud.
+async function revealAnswer(card, lang) {
+  $('#ansText').textContent = card.a;
+  $('#ans').hidden = false;
+  await say('The answer is: ' + card.a, lang);
+}
+
 async function runSession() {
   const deck = state.deck, now = Date.now();
   const queue = deck.cards.filter(c => c.due <= now).map(c => c.id);
   if (!queue.length) return;
-  const s = state.session = { deck, queue, total: queue.length, done: 0, good: 0, paused: false, stop: false };
-  $('#pause').textContent = 'Pause'; $('#sBar').style.width = '0';
-  state.needTap = false;
+  const s = state.session = { deck, queue, total: queue.length, done: 0, good: 0, skipped: 0, paused: false, stop: false };
+  const progress = () => { $('#sBar').style.width = ((s.done + s.skipped) / s.total * 100) + '%'; };
+  $('#pause').textContent = 'Pause'; progress();
   show('session');
 
   while (s.queue.length && !s.stop) {
@@ -276,25 +281,35 @@ async function runSession() {
     const r = await askCard(s, card);
     if (s.stop) break;
     if (r.interrupted) continue;
-    if (r.skip) { s.queue.shift(); s.done++; continue; }
+    if (r.skip) { s.queue.shift(); s.skipped++; progress(); continue; }
 
+    // 1. Score the spoken answer (0 to 100) and turn it into a rating.
     const score = r.text ? await getScore(card, r.text) : 0;
     let rating = Score.rate(score);
-    feedback(`${score}% · ${rating.toUpperCase()}  ${state.needTap ? '' : '  (say easy, good, hard or again to change)'}`);
+    feedback(`${score}% · ${rating.toUpperCase()}${IS_IOS ? '' : '  (say easy, good, hard or again to change)'}`);
     await say(`You got ${score} percent.`, 'en-IN');
-    if (score < 70) await say('The answer is: ' + card.a, lang);
-    if (!s.stop && !s.paused && !state.needTap) {
+
+    // 2. Wrong or weak answer (Again or Hard): show the correct answer on screen and speak it.
+    let revealed = false;
+    if (rating === 'again' || rating === 'hard') { revealed = true; await revealAnswer(card, lang); }
+
+    // 3. The student may change the rating by voice (not on iPhone, where each listen needs a tap).
+    if (!s.stop && !s.paused && !IS_IOS) {
       const o = await listen('en-IN', 3000);
       const ov = ['easy', 'good', 'hard', 'again'].find(w => (o.text || '').toLowerCase().includes(w));
       if (ov) rating = ov;
     }
-    feedback(rating.toUpperCase());
+    if (s.stop) break;
+    if (!revealed && (rating === 'again' || rating === 'hard')) await revealAnswer(card, lang);
+
+    // 4. Schedule the card. Again comes back after 2 more cards in this session; the rest return later.
     schedule(card, rating);
     s.queue.shift();
     if (rating === 'again') s.queue.splice(Math.min(2, s.queue.length), 0, card.id);
     else { s.done++; if (rating !== 'hard') s.good++; }
-    $('#sBar').style.width = (s.done / s.total * 100) + '%';
-    await sleep(1500);
+    feedback(`${rating.toUpperCase()} · next review ${nextLabel(card, rating)}`);
+    progress();
+    await sleep(2000);
   }
   if (!s.stop) finish();
 }
@@ -312,7 +327,7 @@ function finish() {
   const s = state.session; if (!s || s.stop) return;
   s.stop = true; s.paused = false;
   speechSynthesis.cancel(); if (state.rec) state.rec.abort(); setMic(false); cancelTap();
-  $('#sumText').textContent = `${s.done} cards reviewed, ${s.good} good or easy.`;
+  $('#sumText').textContent = `${s.done} cards reviewed, ${s.good} good or easy.` + (s.skipped ? ` ${s.skipped} skipped.` : '');
   $('#summary').showModal();
 }
 
@@ -331,16 +346,6 @@ $('#pause').onclick = () => (state.session.paused ? resume() : pause());
 $('#finish').onclick = finish;
 $('#sumOk').onclick = () => { $('#summary').close(); renderDeck(); };
 $('#dLang').onchange = e => { state.deck.lang = e.target.value; save(); };
-$('#export').onclick = () => exportDeck(state.deck);
-$('#import').onclick = () => $('#file').click();
-$('#file').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  const res = rowsToDecks(await f.text());
-  if (!res || !res.cards) return alert('Could not read this file. The first row must be:\ndeck,language,question,answer,keywords');
-  const msg = `${res.decks.length} deck${res.decks.length > 1 ? 's' : ''}, ${res.cards} cards found` +
-    (res.bad ? `. ${res.bad} rows are missing a deck, question or answer and will be skipped` : '') + '. Import?';
-  if (confirm(msg)) { mergeDecks(res.decks); renderHome(); }
-};
 $('#theme').onclick = () => {
   const h = document.documentElement;
   h.dataset.theme = h.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -350,8 +355,14 @@ $('#theme').onclick = () => {
 /* ---------- boot ---------- */
 (function boot() {
   try { document.documentElement.dataset.theme = localStorage.getItem('yaadkaro.theme') || 'dark'; } catch (e) {}
-  const saved = load();
-  if (saved && saved.length) state.decks = saved; else mergeDecks(rowsToDecks(window.SAMPLE_CSV).decks);
+  state.decks = load() || [];
+  // Add any sample decks or cards that are missing. Existing cards keep their progress.
+  rowsToDecks(window.SAMPLE_CSV).decks.forEach(n => {
+    const ex = state.decks.find(d => d.name === n.name);
+    if (!ex) state.decks.push(n);
+    else n.cards.forEach(c => { if (!ex.cards.some(x => x.q === c.q)) ex.cards.push(c); });
+  });
+  save();
   renderHome();
   fetch('/api/status').then(r => r.json())
     .then(s => toast(VOICE_OK ? (s.ai ? 'AI scoring on' : 'AI key not set: using keyword scoring') : voiceProblem()))

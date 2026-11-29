@@ -13,8 +13,6 @@
     <h1>Yaadkaro</h1>
     <div class="row">
       <button id="theme" class="ghost" aria-label="Toggle light or dark">Theme</button>
-      <button id="import" class="ghost">Import</button>
-      <input type="file" id="file" accept=".csv,text/csv" hidden>
     </div>
   </header>
 
@@ -33,7 +31,6 @@
         <label class="mut">Language
           <select id="dLang"><option value="en">English / Hinglish</option><option value="hi">Hindi</option></select>
         </label>
-        <button id="export" class="link">Export CSV</button>
       </div>
       <h3>Cards</h3>
       <ul id="cards" class="list small"></ul>
@@ -46,6 +43,7 @@
       <div id="micDot" class="micdot" aria-hidden="true"></div>
       <p id="heard" class="heard"></p>
       <p id="fb" class="fb"></p>
+      <div id="ans" class="ans" hidden><small>Correct answer</small><b id="ansText"></b></div>
       <div class="row bottom">
         <button id="pause" class="secondary">Pause</button>
         <button id="finish" class="primary">Finish</button>

@@ -4,6 +4,11 @@ Biology: Respiration,en,What is the equation of aerobic respiration?,"Glucose pl
 Biology: Respiration,en,Where does glycolysis take place?,In the cytoplasm of the cell,cytoplasm
 Biology: Respiration,en,What does anaerobic respiration produce in muscles?,Glucose breaks down into lactic acid without oxygen,lactic acid;oxygen
 Biology: Respiration,en,What is the energy currency of the cell?,"ATP, adenosine triphosphate",ATP;adenosine
+Biology: Respiration,en,Which organs are the main site of gas exchange in humans?,The lungs in the tiny air sacs called alveoli,lungs;alveoli
+Biology: Respiration,en,Which process in plants makes glucose using sunlight?,Photosynthesis,photosynthesis
+Biology: Respiration,en,Which pigment makes plants green and captures sunlight?,Chlorophyll,chlorophyll
+Biology: Respiration,en,Which muscle separates the chest from the abdomen and helps in breathing?,The diaphragm,diaphragm
+Biology: Respiration,en,Which waste gas is produced in respiration and breathed out?,Carbon dioxide,carbon dioxide
 Physics: Light,en,What is the law of reflection?,The angle of incidence equals the angle of reflection,angle;incidence;reflection
 Physics: Light,en,Which mirror is used as a car rear-view mirror?,A convex mirror,convex
 Physics: Light,en,What is the SI unit of power of a lens?,Dioptre,dioptre

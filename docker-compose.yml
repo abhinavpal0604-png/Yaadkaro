@@ -5,7 +5,7 @@ services:
       - "3000:3000"
     environment:
       - PORT=3000
-      # Optional. The app starts and works without it (falls back to keyword scoring).
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
-      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-haiku-5-5}
+      # Optional. The app starts and works without these (falls back to keyword scoring).
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-}
     restart: unless-stopped
