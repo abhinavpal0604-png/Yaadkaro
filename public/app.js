@@ -116,6 +116,7 @@ function startRec(lang, ms) {
     let text = '', conf = 0, error = '';
     const t = setTimeout(() => r.stop(), ms || 20000);
     r.onresult = e => {
+      if (r._stopped) return;
       text = Array.from(e.results).map(x => x[0].transcript).join(' ');
       conf = e.results[e.results.length - 1][0].confidence || 0.8;
       $('#heard').textContent = text;
@@ -127,6 +128,8 @@ function startRec(lang, ms) {
 }
 
 async function listen(lang, ms) {
+  const ss = state.session;
+  if (ss && (ss.paused || ss.stop)) return Promise.resolve({ text: '', conf: 0, error: 'aborted' });  // never open the mic while paused
   if (!VOICE_OK) return { text: '', conf: 0, unsupported: true };
   if (!state.needTap) {
     const r = await startRec(lang, ms);
@@ -195,13 +198,9 @@ const setMic = on => $('#micDot').classList.toggle('on', on);
 const feedback = t => { $('#fb').textContent = t; };
 const interrupted = s => s.stop || s.paused;
 
+// While paused the microphone stays completely off. Resume with the button.
 async function gate(s) {
-  while (s.paused && !s.stop) {
-    const h = state.needTap ? { text: '' } : await listen('en-IN', 6000);   // voice "resume" / "finish" while paused
-    const c = command(h.text);
-    if (c === 'resume') resume(); else if (c === 'finish') finish();
-    await sleep(300);
-  }
+  while (s.paused && !s.stop) await sleep(200);
 }
 
 // Ask one card. Returns { text } to score, { skip: true }, { score: 0 }, or { interrupted: true }.
@@ -243,6 +242,7 @@ async function askCard(s, card) {
     if (h.conf < 0.75) {
       await say(`I heard: ${h.text}. Is that right?`, lang);
       const yn = await listen('en-IN', 5000);
+      if (interrupted(s)) return { interrupted: true };
       if (isNo(yn.text)) continue;
     }
     return { text: h.text };
@@ -314,10 +314,16 @@ async function runSession() {
   if (!s.stop) finish();
 }
 
+function stopListening() {
+  if (state.rec) { state.rec._stopped = true; state.rec.abort(); }
+  speechSynthesis.cancel(); setMic(false); cancelTap();
+  $('#heard').textContent = '';
+}
+
 function pause() {
   const s = state.session; if (!s || s.stop) return;
   s.paused = true; $('#pause').textContent = 'Resume';
-  speechSynthesis.cancel(); if (state.rec) state.rec.abort(); setMic(false); cancelTap();
+  stopListening();
 }
 function resume() {
   const s = state.session; if (!s) return;
@@ -326,7 +332,7 @@ function resume() {
 function finish() {
   const s = state.session; if (!s || s.stop) return;
   s.stop = true; s.paused = false;
-  speechSynthesis.cancel(); if (state.rec) state.rec.abort(); setMic(false); cancelTap();
+  stopListening();
   $('#sumText').textContent = `${s.done} cards reviewed, ${s.good} good or easy.` + (s.skipped ? ` ${s.skipped} skipped.` : '');
   $('#summary').showModal();
 }
