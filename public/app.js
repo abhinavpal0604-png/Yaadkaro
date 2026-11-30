@@ -18,7 +18,7 @@ function voiceProblem() {
   return '';
 }
 const state = { decks: [], deck: null, session: null, rec: null };
-const langCode = d => (d && d.lang === 'hi' ? 'hi-IN' : 'en-IN');
+const langCode = () => 'en-IN';   // English only for now
 
 /* ---------- storage ---------- */
 function save() { try { localStorage.setItem('yaadkaro.decks', JSON.stringify(state.decks)); } catch (e) {} }
@@ -56,7 +56,7 @@ function rowsToDecks(text) {
     const get = n => (ix(n) < 0 ? '' : (r[ix(n)] || '').trim());
     if (!get('deck') || !get('question') || !get('answer')) { bad++; return; }
     const d = out[get('deck')] || (out[get('deck')] = {
-      id: uid(), name: get('deck'), lang: get('language') === 'hi' ? 'hi' : 'en', cards: []
+      id: uid(), name: get('deck'), lang: 'en', cards: []
     });
     d.cards.push(newCard(get('question'), get('answer'), get('keywords').split(';').map(x => x.trim()).filter(Boolean)));
     cards++;
@@ -166,11 +166,10 @@ function command(t) {
   if (/^(repeat|say again|repeat question)$/.test(w)) return 'repeat';
   if (/^(skip|next)$/.test(w)) return 'skip';
   if (/^pause$/.test(w)) return 'pause';
-  if (/^resume|continue$/.test(w)) return 'resume';
   if (/^(finish|stop|done)$/.test(w)) return 'finish';
   return '';
 }
-const isNo = t => /\bno\b|\bnope\b|nahi|नहीं/i.test(t || '');
+const isNo = t => /\bno\b|\bnope\b/i.test(t || '');
 
 /* ---------- study session ---------- */
 function schedule(card, r) {
